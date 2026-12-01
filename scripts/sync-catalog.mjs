@@ -425,11 +425,41 @@ function sanitizarNotas(s) {
 function fmtBRL(n) { if (n == null || isNaN(n)) return '—'; return n.toFixed(2).replace('.', ','); }
 function parseOrig(s) { if (s == null) return 0; const n = parseFloat(String(s).replace(/[R$\s]/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; }
 
+function parseVolumeMl(volume, nome) {
+  const s = `${String(volume || '')} ${String(nome || '')}`;
+  const m = s.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+  return m ? parseFloat(m[1].replace(',', '.')) : NaN;
+}
+
+/** Cosméticos / cuidados que NÃO devem entrar em Miniaturas (só perfume ≤50ml). */
+function isNonPerfumeCosmetic(nome) {
+  const n = norm(nome);
+  if (isOleo(nome)) return true;
+  const blocked = [
+    'hidrat', 'creme', 'locao', 'body splash', 'body spray', 'shampoo', 'condicion',
+    'sabonete', 'esfoliante', 'maquiag', 'batom', 'sombra', 'blush', 'delineador',
+    'primer', 'gloss', 'serum', 'serum facial', 'fixador', 'leave in', 'difusor',
+    'vela', 'esmalte', 'demaquil', 'pore +', 'retinol shot', 'hyaluronic', 'kojic',
+    'peptide serum', 'niacinamide', 'pdrn'
+  ];
+  return blocked.some(k => n.includes(k));
+}
+
+/** Kits explicitamente nomeados como miniatura (ex.: Kit Pride Miniatura) ficam em Miniaturas mesmo se o volume rotulado for >50ml. */
+function isKitMiniaturaNamed(nome) {
+  const n = norm(nome);
+  return n.includes('kit') && n.includes('miniatura');
+}
+
 function isMiniatura(nome, volume, categoria) {
+  // Sessão Miniaturas: perfumes até 50ml (+ kits nomeados "miniatura")
+  if (isNonPerfumeCosmetic(nome)) return false;
+  const v = parseVolumeMl(volume, nome);
+  if (Number.isFinite(v) && v > 50 && !isKitMiniaturaNamed(nome)) return false;
   const n = norm(nome); const cat = norm(categoria || '');
   if (n.includes('mini ') || n.includes('miniatura') || n.includes('mini-')) return true;
   if (cat.includes('miniatura')) return true;
-  if (volume) { const v = parseFloat(String(volume).replace('ml', '')); if (!isNaN(v) && v <= 50) return true; }
+  if (Number.isFinite(v) && v <= 50) return true;
   return false;
 }
 
@@ -438,7 +468,11 @@ function isKitLattafa(nome, brand) { return norm(brand).includes('lattafa') && n
 function isKitMusaman(nome) { return norm(nome).includes('kit musaman'); }
 function isKitVulcanOuMiniatura9(nome) { 
   const n = norm(nome); 
-  return n.includes('kit vulcan') || (n.includes('vulcan') && n.includes('kit')) || n.includes('kit miniatura 9'); 
+  // Kit Vulcan, Kit Miniatura 9 e Kit Miniatura Sabah — mesma regra (+130 / +125)
+  return n.includes('kit vulcan') || (n.includes('vulcan') && n.includes('kit'))
+    || n.includes('kit miniatura 9')
+    || (n.includes('kit miniatura') && n.includes('sabah'))
+    || (n.includes('kit') && n.includes('sabah') && (n.includes('miniatura') || n.includes('mini')));
 }
 function isKit2em1(nome) { return norm(nome).includes('kit 2 em 1'); }
 function isMiniaturaBolsa(nome) { return norm(nome).includes('bolsa'); }
@@ -545,6 +579,41 @@ function ensureBrandGroup(DATA, line, brand, cat) {
   if (!g) { g = { cat, brand, items: [] }; DATA[line].push(g); }
   return g;
 }
+
+
+/** Remove da sessão Miniaturas tudo que não é perfume ≤50ml e realoca. */
+function sanitizeMiniaturasSession(DATA) {
+  let moved = 0;
+  for (const [line, groups] of Object.entries(DATA || {})) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      if (!norm(g.cat).includes('miniatura')) continue;
+      const stay = [];
+      const leave = [];
+      for (const it of Array.isArray(g.items) ? g.items : []) {
+        const v = parseVolumeMl(it.volume, it.nome);
+        const okMini = isMiniatura(it.nome, it.volume, g.cat)
+          && !isNonPerfumeCosmetic(it.nome)
+          && (!Number.isFinite(v) || v <= 50 || isKitMiniaturaNamed(it.nome));
+        if (okMini) stay.push(it);
+        else leave.push(it);
+      }
+      g.items = stay;
+      for (const it of leave) {
+        const destCat = isOleo(it.nome) ? 'Óleos' : 'Perfumes';
+        const dest = ensureBrandGroup(DATA, line, g.brand, destCat);
+        dest.items = Array.isArray(dest.items) ? dest.items : [];
+        dest.items.push(it);
+        moved++;
+        console.log('MINIATURA REALOCADA: ' + JSON.stringify({
+          de: g.cat, para: destCat, marca: g.brand, nome: it.nome, volume: it.volume
+        }));
+      }
+    }
+  }
+  console.log(`Itens realocados fora de Miniaturas (não-perfume ou >50ml): ${moved}`);
+  return moved;
+}
+
 
 function mapBrandSession(raw) {
   const n = norm(raw);
@@ -3174,6 +3243,7 @@ async function main() {
     }
   }
 
+  sanitizeMiniaturasSession(DATA);
   restoreConfirmedImaratProvenance(DATA);
   const livePreservation = preserveLivePublicFields(DATA, LIVE_GIST_DATA);
   if (livePreservation.ambiguous) {
