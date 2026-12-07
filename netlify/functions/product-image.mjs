@@ -1,4 +1,4 @@
-import { normalizePublicImagePath } from "../../scripts/public-image-url.mjs";
+import { normalizePublicImagePath, isBlockedPublicImageReference } from "../../scripts/public-image-url.mjs";
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]);
 const MAX_BYTES = 8 * 1024 * 1024;
 function sourceBase(source) {
@@ -34,7 +34,12 @@ export default async req => {
   try {
     const requestUrl = new URL(req.url);
     const source = requestUrl.searchParams.get("source") || "";
-    const path = normalizePublicImagePath(requestUrl.searchParams.get("path") || "");
+    const pathParam = requestUrl.searchParams.get("path") || "";
+    // Bloqueia artes promocionais com preço (e qualquer arquivo na blocklist global)
+    if (isBlockedPublicImageReference(pathParam) || isBlockedPublicImageReference(requestUrl.toString())) {
+      return new Response("Imagem bloqueada pela política do catálogo", { status: 404, headers });
+    }
+    const path = normalizePublicImagePath(pathParam);
     if (!["a", "b", "p", "d"].includes(source) || !path || (source === "p" && !path.startsWith("/uploads/products/"))) {
       return new Response("Requisição inválida", { status: 400, headers });
     }
