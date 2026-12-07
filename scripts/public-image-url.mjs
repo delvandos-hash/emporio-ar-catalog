@@ -1,6 +1,10 @@
 const PROXY_ORIGIN = "https://catalogo-interno.invalid";
 const IMAGE_SOURCES = new Set(["a", "b", "p", "d"]);
-const BLOCKED_IMAGE_FILENAMES = new Set(["1793210957_d0b7bcf06500577a2bfd.webp"]);
+const BLOCKED_IMAGE_FILENAMES = new Set([
+  "1793210957_d0b7bcf06500577a2bfd.webp",
+  // Lote jeans Sophia — arte promocional com preço do fornecedor (não usar no catálogo)
+  "1795919600_933bd6a9e258ff06762a.webp",
+]);
 
 export function isBlockedPublicImageReference(value) {
   let candidate = String(value ?? "");
