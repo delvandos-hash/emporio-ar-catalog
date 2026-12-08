@@ -39,6 +39,10 @@ jobs:
       SYNC_DRY_RUN: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == true)) && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Precisa de histórico mínimo + token com write para pull/rebase/push do data.js
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -107,8 +111,34 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add js/data.js
-          git commit -m "chore: persist synchronized catalog data"
-          git push origin HEAD:main
+          git commit -m "chore: persist synchronized catalog data" || {
+            echo "Nada novo para commitar."
+            exit 0
+          }
+          # Evita rejected push quando main avançou durante o sync (commits paralelos)
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if git rebase origin/main; then
+              if git push origin HEAD:main; then
+                echo "data.js persistido com sucesso (tentativa $attempt)."
+                exit 0
+              fi
+            else
+              echo "Conflito no rebase (tentativa $attempt); abortando rebase e tentando de novo..."
+              git rebase --abort || true
+              # Reaplica só o data.js gerado nesta execução por cima do main atual
+              git checkout origin/main -- .
+              git checkout HEAD@{1} -- js/data.js 2>/dev/null || true
+              # Fallback: restaura data.js do commit local anterior ao rebase
+              if [ -f js/data.js ]; then
+                git add js/data.js
+                git commit -m "chore: persist synchronized catalog data" || true
+              fi
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "Falha ao persistir data.js após várias tentativas (Gist já pode estar atualizado)."
+          exit 1
 
       - name: Sincronizar estoque (apenas disponibilidade)
         if: github.event_name != 'push' && env.SYNC_DRY_RUN == '0'
