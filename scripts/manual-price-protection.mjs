@@ -3,6 +3,10 @@
  * Divergência entre o Gist e a base interna, por si só, não é evidência
  * de edição manual: os preços públicos podem ser recalculados pelas regras
  * de origem durante a sincronização.
+ *
+ * FORCE_REFRESH_IMARAT_PRICES=1: não restaura preço antigo do Gist para
+ * itens fonte=imarat (exceto precoManual explícito). Use em execução
+ * controlada após auditoria de drift.
  */
 import { isFourPiecePerfumeKit } from "./four-piece-perfume-kit-pricing.mjs";
 
@@ -25,6 +29,16 @@ function priceNumber(value) {
  */
 export function preservePublicPrice(target, publicItem) {
   if (isExplicitManualPrice(target)) return false;
+
+  // Atualização controlada de preços Imarat: deixa prevalecer o recálculo
+  // feito a partir da base atual da API raiz + regras de markup.
+  const forceImarat = process.env.FORCE_REFRESH_IMARAT_PRICES === "1";
+  const fonteTarget = String(target?.fonte || "").toLowerCase();
+  const fontePublic = String(publicItem?.fonte || "").toLowerCase();
+  if (forceImarat && (fonteTarget === "imarat" || fontePublic === "imarat")) {
+    return false;
+  }
+
   // Dande / acessórios: preço sempre recalculado pela regra sobre o base da raiz.
   const fonte = String(target?.fonte || publicItem?.fonte || "").toLowerCase();
   if (fonte === "acessorios" || fonte === "dande" || fonte === "dandê") return false;
