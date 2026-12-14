@@ -26,7 +26,7 @@ on:
         default: false
         type: boolean
       refresh_imarat_prices:
-        description: "Recalcular preços Imarat a partir da base atual da API (não restaura preço antigo do Gist). Use dry_run=true antes."
+        description: "Recalcular preços Imarat a partir da base atual da API (não restaura preço antigo do Gist). Usa só fonte Imarat. Preferir dry_run=true antes."
         required: false
         default: false
         type: boolean
@@ -101,12 +101,13 @@ jobs:
           SOPHIA_FALLBACK_ORIGIN: ${{ secrets.SOPHIA_FALLBACK_ORIGIN }}
           FRANNY_BASE_URL: ${{ secrets.FRANNY_BASE_URL }}
           DANDE_BASE_URL: ${{ secrets.DANDE_BASE_URL }}
-          SYNC_IMARAT_ONLY: ${{ github.event_name == 'push' && '1' || '0' }}
+          # Push na main ou refresh de preços Imarat: só fonte Imarat (evita Franny/Sophia interromperem).
+          SYNC_IMARAT_ONLY: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.refresh_imarat_prices == true)) && '1' || '0' }}
           CATALOG_BASELINE_RESTORE: ${{ inputs.restore_previous_catalog == true && '1' || '0' }}
-          ADD_BRAND_NEW: ${{ github.event_name == 'push' && '0' || '1' }}
-          ADD_ROUPAS: ${{ github.event_name == 'push' && '0' || '1' }}
-          ADD_FRANNY: ${{ github.event_name == 'push' && '0' || '1' }}
-          ADD_ACESSORIOS: ${{ github.event_name == 'push' && '0' || '1' }}
+          ADD_BRAND_NEW: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.refresh_imarat_prices == true)) && '0' || '1' }}
+          ADD_ROUPAS: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.refresh_imarat_prices == true)) && '0' || '1' }}
+          ADD_FRANNY: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.refresh_imarat_prices == true)) && '0' || '1' }}
+          ADD_ACESSORIOS: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.refresh_imarat_prices == true)) && '0' || '1' }}
           FORCE_REFRESH_IMARAT_PRICES: ${{ env.FORCE_REFRESH_IMARAT_PRICES }}
 
       - name: Persistir data.js após sincronização bem-sucedida
