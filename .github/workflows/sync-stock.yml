@@ -8,6 +8,7 @@ on:
       - "scripts/sync-catalog.mjs"
       - "scripts/public-catalog.mjs"
       - "scripts/restore-gist-only-legacy.mjs"
+      - "scripts/manual-price-protection.mjs"
   schedule:
     # 08:00 e 20:00 horário de Brasília (UTC-3) → 11:00 e 23:00 UTC
     - cron: '0 11 * * *'
@@ -24,6 +25,11 @@ on:
         required: false
         default: false
         type: boolean
+      refresh_imarat_prices:
+        description: "Recalcular preços Imarat a partir da base atual da API (não restaura preço antigo do Gist). Use dry_run=true antes."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -35,8 +41,9 @@ jobs:
     env:
       # Agenda e execução manual publicam no Gist por padrão.
       # Push na main continua em dry-run (evita gravar a cada commit).
-      # Manual: marque dry_run=true apenas para testar sem gravar.
+      # Manual: marque dry_run=true apenas para testar sem publicar.
       SYNC_DRY_RUN: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == true)) && '1' || '0' }}
+      FORCE_REFRESH_IMARAT_PRICES: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh_imarat_prices == true && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,6 +107,7 @@ jobs:
           ADD_ROUPAS: ${{ github.event_name == 'push' && '0' || '1' }}
           ADD_FRANNY: ${{ github.event_name == 'push' && '0' || '1' }}
           ADD_ACESSORIOS: ${{ github.event_name == 'push' && '0' || '1' }}
+          FORCE_REFRESH_IMARAT_PRICES: ${{ env.FORCE_REFRESH_IMARAT_PRICES }}
 
       - name: Persistir data.js após sincronização bem-sucedida
         if: github.event_name != 'push' && env.SYNC_DRY_RUN == '0'
